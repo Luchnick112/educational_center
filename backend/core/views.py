@@ -1,8 +1,9 @@
 from decimal import Decimal
 
-from django.db.models import Count, Exists, Max, OuterRef, Q, Sum
+from django.db.models import Count, Exists, Max, Min, OuterRef, Q, Sum
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from django.utils.dateparse import parse_date
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions
 from rest_framework.response import Response
@@ -208,6 +209,14 @@ class MyGroupLessonsReportView(APIView):
         full_name = user.get_full_name().strip()
         return full_name or user.telegram_username or user.email or f'{fallback} #{profile.id}'
 
+    @staticmethod
+    def _date_label(value):
+        if value is None:
+            return None
+        if timezone.is_naive(value):
+            return value.date().isoformat()
+        return timezone.localtime(value).date().isoformat()
+
     def get(self, request):
         user = request.user
         if user.is_staff or user.role == UserRole.ADMIN:
@@ -297,6 +306,20 @@ class MyGroupLessonsReportView(APIView):
                 ),
                 distinct=True,
             )
+            annotations['first_attended_date'] = Min(
+                'starts_at',
+                filter=Q(
+                    participants__student_id=selected_student_id,
+                    participants__attendance_status=AttendanceStatus.PRESENT,
+                ),
+            )
+            annotations['last_attended_date'] = Max(
+                'starts_at',
+                filter=Q(
+                    participants__student_id=selected_student_id,
+                    participants__attendance_status=AttendanceStatus.PRESENT,
+                ),
+            )
 
         rows = []
         for item in queryset.values(
@@ -335,6 +358,8 @@ class MyGroupLessonsReportView(APIView):
                     'student': selected_student_id,
                     'student_name': self._profile_label(selected_student, 'Учень') if selected_student else None,
                     'attended_lessons': item.get('attended_lessons') if selected_student_id is not None else None,
+                    'first_attended_date': self._date_label(item.get('first_attended_date')) if selected_student_id is not None else None,
+                    'last_attended_date': self._date_label(item.get('last_attended_date')) if selected_student_id is not None else None,
                     'total_lessons': item['total_lessons'],
                 }
             )
