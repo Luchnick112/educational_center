@@ -82,6 +82,14 @@
                   <span>учень був присутній</span>
                 </div>
                 <div>
+                  <strong>{{ formatReportDate(row.first_attended_date) }}</strong>
+                  <span>перше відвідане заняття</span>
+                </div>
+                <div>
+                  <strong>{{ formatReportDate(row.last_attended_date) }}</strong>
+                  <span>останнє відвідане заняття</span>
+                </div>
+                <div>
                   <strong>{{ row.total_lessons }}</strong>
                   <span>завершених занять</span>
                 </div>
@@ -168,6 +176,12 @@ watch(
 
 function groupLabel(group: StudyGroup) {
   return group.name || `Група #${group.id}`
+}
+
+function formatReportDate(value: string | null) {
+  if (!value) return '—'
+  const [year, month, day] = value.split('-')
+  return year && month && day ? `${day}.${month}.${year}` : value
 }
 
 function reportPath() {

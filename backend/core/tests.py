@@ -29,6 +29,13 @@ class MyGroupLessonsReportTests(AcademicBaseTestCase):
         )
         absent_lesson.participants.update(attendance_status=AttendanceStatus.ABSENT)
 
+        later_present_lesson = Lesson.objects.create(
+            group=self.group,
+            starts_at=timezone.make_aware(datetime(2026, 5, 25, 10, 0)),
+            status=LessonStatus.COMPLETED,
+        )
+        later_present_lesson.participants.update(attendance_status=AttendanceStatus.PRESENT)
+
         outside_lesson = Lesson.objects.create(
             group=self.group,
             starts_at=timezone.make_aware(datetime(2026, 6, 1, 10, 0)),
@@ -92,8 +99,10 @@ class MyGroupLessonsReportTests(AcademicBaseTestCase):
                 'teacher_name': self.teacher_user.get_full_name() or self.teacher_user.telegram_username or self.teacher_user.email,
                 'student': self.student.id,
                 'student_name': self.student_user.get_full_name() or self.student_user.telegram_username or self.student_user.email,
-                'attended_lessons': 1,
-                'total_lessons': 2,
+                'attended_lessons': 2,
+                'first_attended_date': '2026-05-10',
+                'last_attended_date': '2026-05-25',
+                'total_lessons': 3,
             },
         )
 

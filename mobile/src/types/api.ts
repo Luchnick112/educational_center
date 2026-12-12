@@ -125,6 +125,8 @@ export type GroupLessonsReportRow = {
   student: number | null
   student_name: string | null
   attended_lessons: number | null
+  first_attended_date: string | null
+  last_attended_date: string | null
   total_lessons: number
 }
 

@@ -82,6 +82,8 @@ type ReportRow = {
   student: number | null
   student_name: string | null
   attended_lessons: number | null
+  first_attended_date: string | null
+  last_attended_date: string | null
   total_lessons: number
 }
 
@@ -167,8 +169,24 @@ const columns = [
     label: 'Учень був присутній',
     render: (row: ReportRow) => (row.attended_lessons == null ? '—' : String(row.attended_lessons)),
   },
+  {
+    key: 'first_attended_date',
+    label: 'Перше відвідане заняття',
+    render: (row: ReportRow) => formatReportDate(row.first_attended_date),
+  },
+  {
+    key: 'last_attended_date',
+    label: 'Останнє відвідане заняття',
+    render: (row: ReportRow) => formatReportDate(row.last_attended_date),
+  },
   { key: 'total_lessons', label: 'Всього завершених занять' },
 ]
+
+function formatReportDate(value: string | null) {
+  if (!value) return '—'
+  const [year, month, day] = value.split('-')
+  return year && month && day ? `${day}.${month}.${year}` : value
+}
 
 function groupLabel(group: GroupOption) {
   return group.name || `Група #${group.id}`
