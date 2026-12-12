@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.db.models import Exists, Max, OuterRef, Q, Sum
+from django.db.models import Count, Exists, Max, OuterRef, Q, Sum
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
@@ -10,11 +10,13 @@ from rest_framework.views import APIView
 
 from academics.models import (
     AttendanceStatus,
+    EnrollmentStatus,
     Lesson,
     LessonConfirmation,
     LessonParticipant,
     LessonRescheduleRequest,
     LessonRescheduleStatus,
+    LessonStatus,
     StudyGroupFormat,
 )
 from academics.serializers import LessonConfirmationSerializer, LessonSerializer
@@ -188,6 +190,169 @@ class MyLessonsView(APIView):
 
         serializer = LessonSerializer(queryset, many=True, context={'request': request})
         return Response(serializer.data)
+
+
+class MyGroupLessonsReportView(APIView):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    @staticmethod
+    def _parse_id(value):
+        try:
+            return int(value) if value not in (None, '') else None
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _profile_label(profile, fallback):
+        user = profile.user
+        full_name = user.get_full_name().strip()
+        return full_name or user.telegram_username or user.email or f'{fallback} #{profile.id}'
+
+    def get(self, request):
+        user = request.user
+        if user.is_staff or user.role == UserRole.ADMIN:
+            queryset = Lesson.objects.all()
+        elif user.role == UserRole.TEACHER and hasattr(user, 'teacher_profile'):
+            queryset = Lesson.objects.filter(teacher=user.teacher_profile, group__is_active=True)
+        elif user.role == UserRole.STUDENT and hasattr(user, 'student_profile'):
+            queryset = Lesson.objects.filter(
+                group__enrollments__student=user.student_profile,
+            ).distinct()
+        elif user.role == UserRole.PARENT and hasattr(user, 'parent_profile'):
+            queryset = Lesson.objects.filter(
+                group__enrollments__student__parent_links__parent=user.parent_profile,
+            ).distinct()
+        else:
+            queryset = Lesson.objects.none()
+
+        queryset = queryset.filter(
+            group__format=StudyGroupFormat.GROUP,
+            status=LessonStatus.COMPLETED,
+        )
+
+        date_from = parse_date(request.query_params.get('date_from', ''))
+        date_to = parse_date(request.query_params.get('date_to', ''))
+        if date_from is not None:
+            queryset = queryset.filter(starts_at__date__gte=date_from)
+        if date_to is not None:
+            queryset = queryset.filter(starts_at__date__lte=date_to)
+
+        group_id = self._parse_id(request.query_params.get('group'))
+        teacher_id = self._parse_id(request.query_params.get('teacher'))
+        requested_student_id = self._parse_id(request.query_params.get('student'))
+
+        if group_id is not None:
+            queryset = queryset.filter(group_id=group_id)
+        if teacher_id is not None:
+            queryset = queryset.filter(teacher_id=teacher_id)
+
+        selected_student_id = requested_student_id
+        teacher_student_ids = None
+        if user.role == UserRole.TEACHER and hasattr(user, 'teacher_profile'):
+            teacher_student_ids = set(
+                StudentProfile.objects.filter(
+                    enrollments__group__teacher=user.teacher_profile,
+                    enrollments__group__is_active=True,
+                    enrollments__status=EnrollmentStatus.ACTIVE,
+                    enrollments__end_date__isnull=True,
+                    user__is_active=True,
+                ).values_list('id', flat=True)
+            )
+        if user.role == UserRole.STUDENT and hasattr(user, 'student_profile'):
+            selected_student_id = user.student_profile.id
+        elif user.role == UserRole.PARENT and hasattr(user, 'parent_profile'):
+            child_ids = list(
+                user.parent_profile.student_links.values_list('student_id', flat=True)
+            )
+            if selected_student_id is not None and selected_student_id not in child_ids:
+                selected_student_id = None
+            elif selected_student_id is None and len(child_ids) == 1:
+                selected_student_id = child_ids[0]
+
+        selected_student = None
+        if selected_student_id is not None:
+            selected_student = StudentProfile.objects.select_related('user').filter(
+                pk=selected_student_id,
+                user__is_active=True,
+            ).first()
+        if selected_student is None:
+            selected_student_id = None
+
+        if selected_student_id is not None:
+            queryset = queryset.filter(
+                group__enrollments__student_id=selected_student_id,
+            ).distinct()
+            if teacher_student_ids is not None and selected_student_id not in teacher_student_ids:
+                queryset = queryset.none()
+
+        annotations = {
+            'total_lessons': Count('pk', distinct=True),
+        }
+        if selected_student_id is not None:
+            annotations['attended_lessons'] = Count(
+                'pk',
+                filter=Q(
+                    participants__student_id=selected_student_id,
+                    participants__attendance_status=AttendanceStatus.PRESENT,
+                ),
+                distinct=True,
+            )
+
+        rows = []
+        for item in queryset.values(
+            'group_id',
+            'group__name',
+            'teacher_id',
+            'teacher__user__first_name',
+            'teacher__user__last_name',
+            'teacher__user__telegram_username',
+            'teacher__user__email',
+        ).annotate(**annotations).order_by(
+            'group__name',
+            'teacher__user__last_name',
+            'teacher__user__first_name',
+            'group_id',
+            'teacher_id',
+        ):
+            teacher_name = ' '.join(
+                part for part in (
+                    item['teacher__user__first_name'],
+                    item['teacher__user__last_name'],
+                ) if part
+            ).strip()
+            teacher_name = (
+                teacher_name
+                or item['teacher__user__telegram_username']
+                or item['teacher__user__email']
+                or f"Викладач #{item['teacher_id']}"
+            )
+            rows.append(
+                {
+                    'group': item['group_id'],
+                    'group_name': item['group__name'],
+                    'teacher': item['teacher_id'],
+                    'teacher_name': teacher_name,
+                    'student': selected_student_id,
+                    'student_name': self._profile_label(selected_student, 'Учень') if selected_student else None,
+                    'attended_lessons': item.get('attended_lessons') if selected_student_id is not None else None,
+                    'total_lessons': item['total_lessons'],
+                }
+            )
+
+        return Response(
+            {
+                'period': {
+                    'date_from': date_from.isoformat() if date_from else None,
+                    'date_to': date_to.isoformat() if date_to else None,
+                },
+                'filters': {
+                    'student': selected_student_id,
+                    'teacher': teacher_id,
+                    'group': group_id,
+                },
+                'results': rows,
+            }
+        )
 
 
 class MyChildrenView(APIView):

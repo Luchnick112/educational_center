@@ -117,6 +117,22 @@ export type Enrollment = {
   end_date?: string | null
 }
 
+export type GroupLessonsReportRow = {
+  group: number
+  group_name: string
+  teacher: number
+  teacher_name: string
+  student: number | null
+  student_name: string | null
+  attended_lessons: number | null
+  total_lessons: number
+}
+
+export type GroupLessonsReportResponse = {
+  period: { date_from: string | null; date_to: string | null }
+  results: GroupLessonsReportRow[]
+}
+
 export type Student = {
   id: number
   user_detail?: {

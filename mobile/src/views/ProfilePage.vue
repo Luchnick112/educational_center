@@ -45,6 +45,11 @@
           </div>
         </section>
 
+        <ion-button expand="block" fill="outline" @click="router.push({ name: 'reports' })">
+          <ion-icon slot="start" :icon="barChartOutline" />
+          Звіти
+        </ion-button>
+
         <ion-button
           href="https://helper-lesson.net/privacy/"
           target="_blank"
@@ -77,7 +82,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { IonButton, IonContent, IonIcon, IonPage, IonSpinner } from '@ionic/vue'
-import { logOutOutline } from 'ionicons/icons'
+import { barChartOutline, logOutOutline } from 'ionicons/icons'
 import MobileHeader from '@/components/MobileHeader.vue'
 import { ApiError, apiRequest, errorMessage } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
