@@ -25,6 +25,12 @@
           </div>
           <div class="filter-grid">
             <MobileSearchableSelect
+              v-model="groupFilters.group"
+              label="Група"
+              :options="groupFilterOptions"
+              @change="normalizeGroupFilters"
+            />
+            <MobileSearchableSelect
               v-if="isAdmin"
               v-model="groupFilters.teacher"
               label="Викладач"
@@ -336,26 +342,35 @@ const isAdmin = computed(() => Boolean(auth.me?.is_staff || auth.me?.role === 'a
 const canManage = computed(() => isAdmin.value || auth.me?.role === 'teacher')
 const canSeeTeacherRate = computed(() => isAdmin.value || auth.me?.role === 'teacher')
 
-const groupFilters = reactive({ teacher: '', student: '' })
-const hasGroupFilters = computed(() => Boolean(groupFilters.teacher || groupFilters.student))
+const groupFilters = reactive({ group: '', teacher: '', student: '' })
+const hasGroupFilters = computed(() => Boolean(groupFilters.group || groupFilters.teacher || groupFilters.student))
+const groupFilterOptions = computed(() => [
+  { value: '', label: 'Усі групи' },
+  ...sortFilterOptions(groups.value.filter((group) => (
+    (!groupFilters.teacher || String(group.teacher ?? '') === groupFilters.teacher)
+    && (!groupFilters.student || groupHasActiveStudent(group.id, groupFilters.student))
+  )).map((group) => ({
+    value: String(group.id),
+    label: group.name || `Група #${group.id}`,
+  }))),
+])
 const teacherFilterOptions = computed(() => userFilterOptions(
   teachers.value.filter((teacher) => (
-    !groupFilters.student
-    || groups.value.some((group) => (
-      String(group.teacher ?? '') === String(teacher.id)
-      && groupHasActiveStudent(group.id, groupFilters.student)
+    groups.value.some((group) => (
+      (!groupFilters.group || String(group.id) === groupFilters.group)
+      && String(group.teacher ?? '') === String(teacher.id)
+      && (!groupFilters.student || groupHasActiveStudent(group.id, groupFilters.student))
     ))
-  )).filter((teacher) => (
-    groups.value.some((group) => String(group.teacher ?? '') === String(teacher.id))
   )),
   'Усі викладачі',
   'Викладач',
 ))
 const studentFilterOptions = computed(() => userFilterOptions(
   students.value.filter((student) => (
-    !groupFilters.teacher
+    (!groupFilters.teacher && !groupFilters.group)
     || groups.value.some((group) => (
-      String(group.teacher ?? '') === String(groupFilters.teacher)
+      (!groupFilters.group || String(group.id) === groupFilters.group)
+      && (!groupFilters.teacher || String(group.teacher ?? '') === String(groupFilters.teacher))
       && groupHasActiveStudent(group.id, String(student.id))
     ))
   )),
@@ -391,6 +406,7 @@ const filteredStudents = computed(() => {
 })
 const filteredGroups = computed(() => groups.value.filter((group) => {
   if (auth.me?.role === 'teacher' && group.is_active === false) return false
+  if (groupFilters.group && String(group.id) !== groupFilters.group) return false
   if (groupFilters.teacher && String(group.teacher ?? '') !== groupFilters.teacher) return false
   if (groupFilters.student) {
     if (!groupHasActiveStudent(group.id, groupFilters.student)) return false
@@ -450,7 +466,7 @@ const selectedGroupPricingRules = computed(() => {
 })
 
 function clearGroupFilters() {
-  Object.assign(groupFilters, { teacher: '', student: '' })
+  Object.assign(groupFilters, { group: '', teacher: '', student: '' })
 }
 
 function groupHasActiveStudent(groupId: number, studentId: string) {
@@ -462,6 +478,13 @@ function groupHasActiveStudent(groupId: number, studentId: string) {
 }
 
 function normalizeGroupFilters() {
+  const groupIds = new Set(
+    groupFilterOptions.value.map((option) => option.value).filter(Boolean),
+  )
+  if (groupFilters.group && !groupIds.has(groupFilters.group)) {
+    groupFilters.group = ''
+  }
+
   const teacherIds = new Set(
     teacherFilterOptions.value.map((option) => option.value).filter(Boolean),
   )

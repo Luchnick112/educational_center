@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     MyChildrenSummaryView,
+    MyGroupLessonsReportView,
     MyChildrenView,
     MyConfirmationsView,
     MyLessonsView,
@@ -11,6 +12,7 @@ from .views import (
 
 urlpatterns = [
     path('lessons/', MyLessonsView.as_view(), name='lessons'),
+    path('reports/', MyGroupLessonsReportView.as_view(), name='reports'),
     path('children/', MyChildrenView.as_view(), name='children'),
     path('children-summary/', MyChildrenSummaryView.as_view(), name='children-summary'),
     path('payments/', MyPaymentsView.as_view(), name='payments'),

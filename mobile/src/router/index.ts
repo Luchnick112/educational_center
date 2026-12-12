@@ -19,6 +19,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'groups', name: 'groups', component: () => import('@/views/GroupsPage.vue') },
       { path: 'children', name: 'children', component: () => import('@/views/ChildrenPage.vue') },
       { path: 'payments', name: 'payments', component: () => import('@/views/PaymentsPage.vue') },
+      { path: 'reports', name: 'reports', component: () => import('@/views/ReportsPage.vue') },
       {
         path: 'users',
         name: 'users',

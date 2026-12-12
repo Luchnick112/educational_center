@@ -763,7 +763,7 @@ class RoleAwareApiTestCase(AcademicBaseTestCase):
         keys = {item['key'] for item in me_response.data['my']}
         self.assertEqual(
             keys,
-            {'lessons', 'children', 'children_summary', 'payments', 'confirmations', 'notifications'},
+            {'lessons', 'children', 'children_summary', 'payments', 'confirmations', 'notifications', 'reports'},
         )
         self.assertEqual(lessons_response.status_code, 200)
         self.assertEqual(len(lessons_response.data), 1)

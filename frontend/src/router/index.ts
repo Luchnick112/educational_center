@@ -15,6 +15,7 @@ const router = createRouter({
     { path: '/my/confirmations', name: 'my-confirmations', component: () => import('@/views/MyConfirmationsView.vue'), meta: { requiresAuth: true } },
     { path: '/my/payments', name: 'my-payments', component: () => import('@/views/MyPaymentsView.vue'), meta: { requiresAuth: true } },
     { path: '/my/children', name: 'my-children', component: () => import('@/views/MyChildrenView.vue'), meta: { requiresAuth: true } },
+    { path: '/my/reports', name: 'my-reports', component: () => import('@/views/ReportsView.vue'), meta: { requiresAuth: true } },
 
     { path: '/users/students/create', name: 'students-create', component: () => import('@/views/StudentsView.vue'), meta: { requiresAuth: true } },
     { path: '/users/students', name: 'students', component: () => import('@/views/StudentsView.vue'), meta: { requiresAuth: true } },

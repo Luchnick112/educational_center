@@ -11,6 +11,12 @@
       </div>
       <div class="filters">
         <SearchableSelect
+          v-model="groupFilter"
+          label="Група"
+          :options="groupFilterOptions"
+          @change="normalizeGroupFilters"
+        />
+        <SearchableSelect
           v-if="isAdmin"
           v-model="teacherFilter"
           label="Вчитель"
@@ -443,6 +449,7 @@ const createStudentQuery = ref('')
 const showCreateForm = ref(false)
 const showEditForm = ref(false)
 
+const groupFilter = ref<number | null>(null)
 const teacherFilter = ref<number | null>(null)
 const studentFilter = ref<number | null>(null)
 
@@ -519,6 +526,7 @@ const groupRows = computed(() => {
 
 const filteredGroupRows = computed(() => {
   return groupRows.value.filter((row) => {
+    if (groupFilter.value !== null && Number(row.group.id) !== Number(groupFilter.value)) return false
     if (teacherFilter.value && Number(row.group.teacher) !== Number(teacherFilter.value)) return false
     if (studentFilter.value && !row.studentIds.includes(Number(studentFilter.value))) return false
     return true
@@ -528,13 +536,20 @@ const filteredGroupRows = computed(() => {
 const selectedGroupDetail = computed(() => groupRows.value.find((row) => row.group.id === selectedGroupId.value) || null)
 const isGroupModalOpen = computed(() => !isCreateRoute.value && (!!selectedGroupDetail.value || showEditForm.value))
 
+const groupFilterOptions = computed(() => [
+  { value: null, label: 'Всі групи' },
+  ...sortFilterOptions(groups.value.map((group) => ({
+    value: group.id,
+    label: group.name || `Група #${group.id}`,
+  }))),
+])
 const teacherFilterOptions = computed(() => [
   { value: null, label: 'Всі вчителі' },
   ...sortFilterOptions(teachers.value.filter((teacher) => (
-    studentFilter.value === null
-    || groupRows.value.some((row) => (
-      Number(row.group.teacher) === Number(teacher.id)
-      && row.studentIds.includes(Number(studentFilter.value))
+    groupRows.value.some((row) => (
+      rowMatchesGroupFilter(row)
+      && Number(row.group.teacher) === Number(teacher.id)
+      && (studentFilter.value === null || row.studentIds.includes(Number(studentFilter.value)))
     ))
   )).map((teacher) => ({
     value: teacher.id,
@@ -544,9 +559,10 @@ const teacherFilterOptions = computed(() => [
 const studentFilterOptions = computed(() => [
   { value: null, label: 'Всі учні' },
   ...sortFilterOptions(students.value.filter((student) => (
-    teacherFilter.value === null
+    (teacherFilter.value === null && groupFilter.value === null)
     || groupRows.value.some((row) => (
-      Number(row.group.teacher) === Number(teacherFilter.value)
+      rowMatchesGroupFilter(row)
+      && (teacherFilter.value === null || Number(row.group.teacher) === Number(teacherFilter.value))
       && row.studentIds.includes(Number(student.id))
     ))
   )).map((student) => ({
@@ -575,7 +591,20 @@ const filteredCreateStudentOptions = computed(() => {
   return createStudentOptions.value.filter((option) => option.label.toLocaleLowerCase('uk-UA').includes(query))
 })
 
+function rowMatchesGroupFilter(row: { group: Group }) {
+  return groupFilter.value === null || Number(row.group.id) === Number(groupFilter.value)
+}
+
 function normalizeGroupFilters() {
+  const availableGroupIds = new Set(
+    groupFilterOptions.value
+      .map((option) => option.value)
+      .filter((value): value is number => typeof value === 'number'),
+  )
+  if (groupFilter.value !== null && !availableGroupIds.has(groupFilter.value)) {
+    groupFilter.value = null
+  }
+
   const availableTeacherIds = new Set(
     teacherFilterOptions.value
       .map((option) => option.value)
@@ -1272,7 +1301,7 @@ watch(
 .notice { color: var(--success); font-size: 13px; margin-bottom: 10px; }
 .groups-table { width: 100%; border-collapse: collapse; }
 .mobile-groups-list { display: none; }
-.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
 .groups-table th, .groups-table td, .pricing-table th, .pricing-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
 .groups-table tbody tr { cursor: pointer; }
 .groups-table tbody tr:hover { background: var(--surface-hover); }
